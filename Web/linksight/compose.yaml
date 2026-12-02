@@ -30,8 +30,8 @@ services:
       - "${WEB_PORT:-8080}:80"
     volumes:
       - ./index.html:/usr/share/nginx/html/index.html:ro
-      - ./Web/linksight/assets:/usr/share/nginx/html/assets:ro
-      - ./Web/linksight/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./assets:/usr/share/nginx/html/assets:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - linksight
 
