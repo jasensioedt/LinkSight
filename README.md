@@ -30,14 +30,14 @@ El repositorio también incluye documentación sobre el alcance, la arquitectura
 | [Alcance de detección](./docs/alcance.md) | Objetivos, tipos de problemas contemplados y limitaciones. |
 | [Arquitectura de red](./docs/arquitectura/arquitectura.md) | Diseño de red y equipos del proyecto. |
 | [Modelo de amenazas](./docs/amenazas.md) | Riesgos considerados en el proyecto. |
-| [Hardening](./docs/sistemas/hardening.md) | Medidas de configuración segura. |
-| [Instalación del bastión](./docs/sistemas/instalacion_bastion.md) | Preparación del bastión. |
+| [Hardening](./docs/hardening/hardening.md) | Medidas de configuración segura. |
+| [Instalación del bastión](./docs/bastion/instalacion_bastion.md) | Preparación del bastión. |
 | [Arquitectura del software](./docs/arquitectura/ArquitecturaSW.md) | Documentación de la arquitectura del software. |
 | [Despliegue de la aplicación](./web/README.md) | Documentación técnica del despliegue y la configuración de la aplicación. |
-| [Copias de seguridad con Rclone](./docs/sistemas/backups-rclone.md) | Documentación de las copias de seguridad. |
+| [Copias de seguridad con Rclone](./docs/backups/backups-rclone.md) | Documentación de las copias de seguridad. |
 | [Red interna con LXC + iptables](./docs/arquitectura/red_interna.md) | Diseño de la red interna, NAT y reenvío de tráfico entre el contenedor LXC y la MV Nginx. |
-| [Logs automáticos de Proxmox a Discord](./docs/sistemas/logs_automaticos.md) | Notificaciones automáticas de los logs de backup mediante webhooks de Discord. |
-| [Monitorización con Grafana y Prometheus](./docs/sistemas/monitorizacion.md) | Monitorización de los recursos de Proxmox y estadísticas del firewall iptables (paquetes bloqueados, DNAT y tráfico). |
+| [Logs automáticos de Proxmox a Discord](./docs/logs/logs_automaticos.md) | Notificaciones automáticas de los logs de backup mediante webhooks de Discord. |
+| [Monitorización con Grafana y Prometheus](./docs/grafana/monitorizacion.md) | Monitorización de los recursos de Proxmox y estadísticas del firewall iptables (paquetes bloqueados, DNAT y tráfico). |
 
 ## 🧰 Tecnologías
 
@@ -57,12 +57,17 @@ Consulta la [documentación de despliegue](./web/README.md) para ver la informac
 
 ```text
 LinkSight/
-├── Arquitectura del Software/  # Documentación de arquitectura
-├── Diseño/                     # Material de diseño
+├── database/                   # Esquema, migraciones, seeds y scripts de MariaDB
 ├── docs/                       # Documentación técnica
-├── img/                        # Logos e imágenes del proyecto
-├── Web/
-│   └── linksight/              # Aplicación y archivos de despliegue
+│   ├── arquitectura/           # Arquitectura de red y del software
+│   ├── backups/                # Copias de seguridad con Rclone
+│   ├── bastion/                # Instalación del bastión
+│   ├── diseno/                 # Material de diseño
+│   ├── grafana/                # Monitorización con Grafana y Prometheus
+│   ├── hardening/              # Configuración segura
+│   ├── logs/                   # Logs automáticos a Discord
+│   └── img/                    # Logos e imágenes de la documentación
+├── web/                        # Aplicación y archivos de despliegue
 ├── CHANGELOG.md
 └── README.md
 ```

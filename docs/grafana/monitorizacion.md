@@ -229,7 +229,7 @@ Acceso: `http://<IP eth0 del router>:3000`.
 
 1. Datasource: *Connections → Data sources → Prometheus*, URL `http://localhost:9090`.
 2. Dashboard de Proxmox: *Dashboards → Import*, ID `10347`. Muestra CPU, RAM, disco y red del nodo y de cada VM y contenedor.
-3. Dashboard del firewall: *Dashboards → Import*, subir [`grafana/firewall-linksightCT.json`](../grafana/firewall-linksightCT.json).
+3. Dashboard del firewall: *Dashboards → Import*, subir [`grafana/firewall-linksightCT.json`](firewall-linksightCT.json).
 
 ### Dashboard Firewall linksightCT
 
