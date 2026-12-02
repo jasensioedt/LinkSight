@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/linksight.png" alt="Logo de LinkSight" width="380">
+<img src="./Web/linksight/assets/linksight.png" alt="Logo de LinkSight" width="380">
 
 ### Auditoría de seguridad web y administración de sistemas
 
