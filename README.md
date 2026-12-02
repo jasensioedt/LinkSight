@@ -38,6 +38,7 @@ El repositorio también incluye documentación sobre el alcance, la arquitectura
 | [Red interna con LXC + iptables](./docs/arquitectura/red_interna.md) | Diseño de la red interna, NAT y reenvío de tráfico entre el contenedor LXC y la MV Nginx. |
 | [Logs automáticos de Proxmox a Discord](./docs/logs/logs_automaticos.md) | Notificaciones automáticas de los logs de backup mediante webhooks de Discord. |
 | [Monitorización con Grafana y Prometheus](./docs/grafana/monitorizacion.md) | Monitorización de los recursos de Proxmox y estadísticas del firewall iptables (paquetes bloqueados, DNAT y tráfico). |
+| [Servidor DHCP con Kea](./docs/dhcp/kea-dhcp.md) | Asignación de IPs de la red interna `10.10.10.0/24` con reservas por MAC para cada máquina. |
 
 ## 🧰 Tecnologías
 
@@ -62,6 +63,7 @@ LinkSight/
 │   ├── arquitectura/           # Arquitectura de red y del software
 │   ├── backups/                # Copias de seguridad con Rclone
 │   ├── bastion/                # Instalación del bastión
+│   ├── dhcp/                   # Servidor DHCP con Kea
 │   ├── diseno/                 # Material de diseño
 │   ├── grafana/                # Monitorización con Grafana y Prometheus
 │   ├── hardening/              # Configuración segura
