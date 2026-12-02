@@ -87,7 +87,7 @@ Identifica el software, la versión a utilizar, el puerto de funcionamiento y el
 
 Utilizamos diagramas Entidad-Relación (E-R) para planificar visualmente las tablas, campos, tipos de datos, relaciones (1:1, 1:N, N:M) y claves (Primary y Foreign Keys).
 
-![Diagrama E-R](img/diagrama_er.png)
+![Diagrama E-R](../img/diagrama_er.png)
 
 Normalización: el esquema cumple 3FN; cada tabla depende solo de su clave primaria y no hay datos repetidos (roles y módulos tienen su propia tabla).
 

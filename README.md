@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./Web/linksight/assets/linksight.png" alt="Logo de LinkSight" width="380">
+<img src="./web/assets/linksight.png" alt="Logo de LinkSight" width="380">
 
 ### Auditoría de seguridad web y administración de sistemas
 
@@ -28,16 +28,16 @@ El repositorio también incluye documentación sobre el alcance, la arquitectura
 | Documento | Contenido |
 |---|---|
 | [Alcance de detección](./docs/alcance.md) | Objetivos, tipos de problemas contemplados y limitaciones. |
-| [Arquitectura de red](./docs/arquitectura.md) | Diseño de red y equipos del proyecto. |
+| [Arquitectura de red](./docs/arquitectura/arquitectura.md) | Diseño de red y equipos del proyecto. |
 | [Modelo de amenazas](./docs/amenazas.md) | Riesgos considerados en el proyecto. |
-| [Hardening](./docs/hardening.md) | Medidas de configuración segura. |
-| [Instalación del bastión](./docs/instalacion_bastion.md) | Preparación del bastión. |
-| [Arquitectura del software](./Arquitectura%20del%20Software/ArquitecturaSW.md) | Documentación de la arquitectura del software. |
-| [Despliegue de la aplicación](./Web/linksight/README.md) | Documentación técnica del despliegue y la configuración de la aplicación. |
-| [Copias de seguridad con Rclone](./docs/backups-rclone.md) | Documentación de las copias de seguridad. |
-| [Red interna con LXC + iptables](./Arquitectura%20del%20Software/red_interna.md) | Diseño de la red interna, NAT y reenvío de tráfico entre el contenedor LXC y la MV Nginx. |
-| [Logs automáticos de Proxmox a Discord](./docs/logs_automaticos.md) | Notificaciones automáticas de los logs de backup mediante webhooks de Discord. |
-| [Monitorización con Grafana y Prometheus](./docs/monitorizacion.md) | Monitorización de los recursos de Proxmox y estadísticas del firewall iptables (paquetes bloqueados, DNAT y tráfico). |
+| [Hardening](./docs/sistemas/hardening.md) | Medidas de configuración segura. |
+| [Instalación del bastión](./docs/sistemas/instalacion_bastion.md) | Preparación del bastión. |
+| [Arquitectura del software](./docs/arquitectura/ArquitecturaSW.md) | Documentación de la arquitectura del software. |
+| [Despliegue de la aplicación](./web/README.md) | Documentación técnica del despliegue y la configuración de la aplicación. |
+| [Copias de seguridad con Rclone](./docs/sistemas/backups-rclone.md) | Documentación de las copias de seguridad. |
+| [Red interna con LXC + iptables](./docs/arquitectura/red_interna.md) | Diseño de la red interna, NAT y reenvío de tráfico entre el contenedor LXC y la MV Nginx. |
+| [Logs automáticos de Proxmox a Discord](./docs/sistemas/logs_automaticos.md) | Notificaciones automáticas de los logs de backup mediante webhooks de Discord. |
+| [Monitorización con Grafana y Prometheus](./docs/sistemas/monitorizacion.md) | Monitorización de los recursos de Proxmox y estadísticas del firewall iptables (paquetes bloqueados, DNAT y tráfico). |
 
 ## 🧰 Tecnologías
 
@@ -51,7 +51,7 @@ El repositorio también incluye documentación sobre el alcance, la arquitectura
 
 ## 🚀 Despliegue
 
-Consulta la [documentación de despliegue](./Web/linksight/README.md) para ver la información técnica de configuración de la aplicación.
+Consulta la [documentación de despliegue](./web/README.md) para ver la información técnica de configuración de la aplicación.
 
 ## 🗂️ Estructura del repositorio
 

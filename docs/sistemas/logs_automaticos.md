@@ -114,7 +114,7 @@ pgrep -af logdiscord
 
 ## 8. Comprobación
 
-![Ejemplo de logs de backup](./img/log_backups.png)
+![Ejemplo de logs de backup](../img/log_backups.png)
 
 Cada mensaje debe aparecer en su canal de Discord en aproximadamente un segundo.
 
