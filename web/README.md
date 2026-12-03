@@ -44,4 +44,13 @@ Si un proxy TLS de confianza termina HTTPS antes de llegar al contenedor Nginx, 
 - `api/index.php`, `php-security.ini`: API PHP conectada a MariaDB externa.
 - `index.html`, `assets/`: frontend y recursos de LinkSight.
 
-La API crea solicitudes de análisis como `pendiente`. El esquema SQL no incluye un worker que ejecute escaneos; antes de conectarlo, limita destinos privados/internos y valida redirecciones para evitar SSRF.
+## Integración con el escáner (Nuclei + IA)
+
+La web no habla con el escáner: solo escribe y lee la base de datos `linksight`.
+
+- `POST ?action=analysis` crea el análisis como `pendiente` con `tipo` (`dinamico`/`completo`), `perfil` (`express`/`normal`/`profundo`) y sus módulos (1–4 y 6). Reutiliza la autorización vigente del usuario para esa URL o crea una nueva si confirma que tiene permiso.
+- `GET ?action=analysis-status&id=N` es la consulta ligera que usa la pantalla de informe para refrescarse cada 10 s mientras el análisis está pendiente o en curso.
+- `GET ?action=report&id=N` devuelve el resumen ejecutivo (`informes`), los contadores por severidad (sin falsos positivos) y los hallazgos con su evidencia. Nunca expone `informes.ruta`: ese fichero vive en el contenedor del escáner.
+- `POST ?action=analysis-cancel&id=N` cancela un análisis propio solo si sigue `pendiente` (queda `fallido` y se registra en `auditoria`).
+
+Cada usuario solo ve sus análisis; el administrador puede consultarlos todos, pero solo cancela los suyos. Todas las acciones privadas exigen que la sesión siga vigente en la tabla `sesiones`. El texto que llega del escáner y de la IA se escapa siempre en el navegador; el Markdown se muestra con un formateador propio que no deja pasar HTML.

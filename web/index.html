@@ -77,12 +77,33 @@
     body.theme-light .top-right .theme-toggle-compact,body.theme-light .auth-top-actions .theme-toggle-compact{background:#fff;border-color:#e9e6ef;color:#706b80}
     @media(max-width:760px){.auth-top-actions{top:16px;right:16px;gap:8px}.auth-top-actions .auth-back{font-size:10px}.site-actions .theme-toggle{padding:7px 9px}}
 
+    /* Escáner: perfil de análisis, resultados y exportación */
+    .scan-profile-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .scan-profile{border:1px solid var(--line);border-radius:8px;padding:9px;display:flex;gap:8px;align-items:flex-start;font-size:10px;cursor:pointer}
+    .scan-profile:has(input:checked){border-color:var(--purple);background:var(--purple-light)}
+    .scan-profile input{accent-color:var(--purple);margin:2px 0}
+    .scan-profile b{display:block;font-size:10px;margin-bottom:3px}.scan-profile em{font-style:normal;font-weight:500;color:var(--muted)}
+    .scan-profile small{font-size:9px;color:var(--muted);line-height:1.45}
+    .report-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+    .break-text{overflow-wrap:anywhere;word-break:break-word}
+    .notice-error{background:#351b2a;color:#ff9aa8}body.theme-light .notice-error{background:#fff0f0;color:#a2363e}
+    .findings-table .finding-url{max-width:280px;overflow:hidden;text-overflow:ellipsis}
+    .finding-detail td{white-space:normal;background:var(--canvas)}
+    .finding-body h4{margin:12px 0 5px;font-size:11px}.finding-body p{margin:0 0 6px}
+    .is-fp{opacity:.6}.is-fp:hover{opacity:.9}
+    .evidence{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;margin:0;font-size:10px}
+    .evidence dt{font-weight:700;color:var(--muted)}.evidence dd{margin:0;min-width:0}
+    .evidence-list{margin:0;padding-left:16px}
+    .evidence-pre,.md-text pre{white-space:pre-wrap;word-break:break-word;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:0;font-size:9.5px;max-height:260px;overflow:auto}
+    .md-text{font-size:11px;line-height:1.6;overflow-wrap:anywhere}.md-text h4,.md-text h5{margin:10px 0 4px}.md-text p,.md-text ul,.md-text ol{margin:0 0 8px}.md-text code{font-size:10px}
+    @media(max-width:760px){.scan-profile-grid{grid-template-columns:1fr}.evidence{grid-template-columns:1fr}}
+    @media print{.no-print,#toast{display:none!important}.report-detail{break-inside:auto!important}.findings-table tr{break-inside:avoid}.finding-detail[hidden]{display:table-row!important}.table-wrap{overflow:visible!important}.data-table{white-space:normal}.findings-table .finding-url{max-width:none;overflow-wrap:anywhere}.evidence-pre,.md-text pre{max-height:none;overflow:visible}.is-fp{opacity:.7}.report-item,.report-list{display:none!important}}
   </style>
 </head>
 <body>
   <main id="app"></main>
   <div id="toast" class="toast hidden" role="status"></div>
-  <script charset="utf-8" src="assets/app.js?v=20261103-1" defer></script>
+  <script charset="utf-8" src="assets/app.js?v=20261203-1" defer></script>
 </body>
 </html>
 
