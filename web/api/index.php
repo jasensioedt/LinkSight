@@ -179,13 +179,77 @@ function validateModules(mixed $modules): array {
     return array_values(array_unique($modules));
 }
 
+// Tipos y módulos que procesa el escáner (Nuclei). 'estatico' y 'Dependencias' no tienen motor.
+const SCAN_TYPES = ['dinamico','completo'];
+const SCAN_PROFILES = ['express','normal','profundo'];
+const SCAN_MODULES = ['Inyección SQL','XSS (Cross-Site Scripting)','Path traversal','Open redirect','Cabeceras de seguridad HTTP'];
+
+function requireValidSession(PDO $pdo): int {
+    $userId = requireUser();
+    $q = $pdo->prepare('SELECT 1 FROM sesiones WHERE id_sesion=? AND id_usuario=? AND expira_en>NOW()');
+    $q->execute([hash('sha256', session_id()), $userId]);
+    if (!$q->fetchColumn()) {
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000, $params['path'], '', (bool)$params['secure'], (bool)$params['httponly']);
+        }
+        session_destroy();
+        fail('Tu sesión ha caducado. Inicia sesión de nuevo.', 401);
+    }
+    return $userId;
+}
+
+function scanModuleIds(PDO $pdo, mixed $names, string $profile): array {
+    if (!is_array($names) || count($names) > count(SCAN_MODULES)) fail('La selección de módulos no es válida.');
+    foreach ($names as $name) if (!is_string($name) || !in_array($name, SCAN_MODULES, true)) fail('La selección de módulos no es válida.');
+    $names = array_values(array_unique($names));
+    if (!$names) fail('Selecciona al menos un módulo de seguridad.');
+    if ($profile === 'express' && $names === ['Cabeceras de seguridad HTTP']) fail('El perfil Express no revisa cabeceras: añade otro módulo o elige otro perfil.');
+    $marks = implode(',', array_fill(0, count($names), '?'));
+    $q = $pdo->prepare("SELECT id_modulo FROM modulos WHERE nombre IN ($marks)");
+    $q->execute($names);
+    $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    if (count($ids) !== count($names)) fail('Faltan módulos en la base de datos.', 503);
+    return $ids;
+}
+
+// Reutiliza una autorización vigente del propio usuario para esa URL exacta; si no hay, la crea
+// (el usuario acaba de confirmar que tiene permiso). valido_hasta NULL = sin caducidad.
+function scanAuthorization(PDO $pdo, int $userId, string $url): int {
+    $q = $pdo->prepare('SELECT au.id_autorizacion FROM autorizaciones au JOIN objetivos o ON o.id_objetivo=au.id_objetivo WHERE o.id_usuario=? AND au.id_usuario=? AND o.url=? AND (au.valido_hasta IS NULL OR au.valido_hasta>CURDATE()) ORDER BY au.id_autorizacion DESC LIMIT 1');
+    $q->execute([$userId, $userId, $url]);
+    $existing = $q->fetchColumn();
+    if ($existing) return (int)$existing;
+    $q = $pdo->prepare('SELECT id_objetivo FROM objetivos WHERE id_usuario=? AND url=? ORDER BY id_objetivo DESC LIMIT 1');
+    $q->execute([$userId, $url]);
+    $targetId = (int)$q->fetchColumn();
+    if (!$targetId) {
+        $pdo->prepare('INSERT INTO objetivos (id_usuario,url) VALUES (?,?)')->execute([$userId, $url]);
+        $targetId = (int)$pdo->lastInsertId();
+    }
+    $pdo->prepare('INSERT INTO autorizaciones (id_objetivo,id_usuario) VALUES (?,?)')->execute([$targetId, $userId]);
+    return (int)$pdo->lastInsertId();
+}
+
+function analysisId(): int {
+    $id = filter_var($_GET['id'] ?? 0, FILTER_VALIDATE_INT);
+    if (!$id || $id < 1) fail('Análisis no válido.');
+    return (int)$id;
+}
+
+function decodeEvidence(string $raw): array {
+    $data = json_decode($raw, true);
+    return is_array($data) ? $data : ['texto' => $raw];
+}
+
 function draftPayload(array $data): array {
     $url = trim((string)($data['url'] ?? ''));
     $type = (string)($data['type'] ?? 'completo');
     $notes = trim((string)($data['notes'] ?? ''));
     $progress = filter_var($data['progress'] ?? 0, FILTER_VALIDATE_INT);
     if (!dashboardUrl($url)) fail('Introduce una URL válida con http o https.');
-    if (!in_array($type, ['estatico','dinamico','completo'], true)) fail('El tipo de análisis no es válido.');
+    if (!in_array($type, SCAN_TYPES, true)) fail('El tipo de análisis no es válido.');
     if (utf8Length($notes) > 10000 || $progress === false || $progress < 0 || $progress > 100) fail('Las notas o el progreso no son válidos.');
     return [$url, $type, validateModules($data['modules'] ?? []), validateDraftFindings($data['findings'] ?? []), $notes, $progress];
 }
@@ -253,8 +317,9 @@ if ($action === 'login' && $method === 'POST') {
 }
 
 if ($action === 'me' && $method === 'GET') {
-    $userId = requireUser();
-    respond(['ok' => true, 'user' => currentUser(db(), $userId), 'csrf' => csrf()]);
+    $pdo = db();
+    $userId = requireValidSession($pdo);
+    respond(['ok' => true, 'user' => currentUser($pdo, $userId), 'csrf' => csrf()]);
 }
 
 if ($action === 'logout' && $method === 'POST') {
@@ -271,8 +336,8 @@ if ($action === 'logout' && $method === 'POST') {
     respond(['ok' => true]);
 }
 
-$userId = requireUser();
 $pdo = db();
+$userId = requireValidSession($pdo);
 $pdo->prepare('UPDATE sesiones SET ultimo_uso=NOW(),expira_en=DATE_ADD(NOW(),INTERVAL 14 DAY) WHERE id_sesion=? AND id_usuario=?')->execute([hash('sha256', session_id()), $userId]);
 
 if ($action === 'avatar' && $method === 'GET') {
@@ -347,13 +412,15 @@ if ($action === 'draft' && in_array($method, ['GET','PATCH','DELETE'], true)) {
     if (($data['intent'] ?? '') === 'complete') {
         if (empty($data['authorized'])) fail('Confirma que tienes autorización para analizar el sitio.');
         $type=(string)$draft['tipo']; $url=(string)$draft['url']; $notes=(string)($draft['notas'] ?? ''); $modules=json_decode($draft['modulos'],true) ?: [];
+        if (!in_array($type, SCAN_TYPES, true)) fail('El escáner solo admite análisis dinámicos o completos. Abre el borrador y cambia el tipo.');
+        if ((int)$draft['id_usuario'] !== $userId) fail('Solo el autor del borrador puede convertirlo en análisis.', 403);
+        $moduleIds=scanModuleIds($pdo, array_values(array_filter($modules, static fn($m) => in_array($m, SCAN_MODULES, true))), 'normal');
         $pdo->beginTransaction();
         try {
-            $q=$pdo->prepare('INSERT INTO objetivos (id_usuario,url) VALUES (?,?)');$q->execute([$userId,$url]);$target=(int)$pdo->lastInsertId();
-            $q=$pdo->prepare('INSERT INTO autorizaciones (id_objetivo,id_usuario) VALUES (?,?)');$q->execute([$target,$userId]);$authorization=(int)$pdo->lastInsertId();
+            $authorization=scanAuthorization($pdo,$userId,$url);
             $code='A'.strtoupper(bin2hex(random_bytes(4)));
-            $q=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,notas) VALUES (?,?,?,?,'pendiente',?)");$q->execute([$code,$userId,$authorization,$type,$notes]);$analysisId=(int)$pdo->lastInsertId();
-            if ($modules) {$marks=implode(',',array_fill(0,count($modules),'?'));$q=$pdo->prepare("SELECT id_modulo FROM modulos WHERE nombre IN ($marks)");$q->execute($modules);$add=$pdo->prepare('INSERT IGNORE INTO analisis_modulos (id_analisis,id_modulo) VALUES (?,?)');foreach($q->fetchAll(PDO::FETCH_COLUMN) as $module)$add->execute([$analysisId,$module]);}
+            $q=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,perfil,notas) VALUES (?,?,?,?,'pendiente','normal',?)");$q->execute([$code,$userId,$authorization,$type,$notes]);$analysisId=(int)$pdo->lastInsertId();
+            $add=$pdo->prepare('INSERT INTO analisis_modulos (id_analisis,id_modulo) VALUES (?,?)');foreach($moduleIds as $module)$add->execute([$analysisId,$module]);
             $pdo->prepare("UPDATE borradores_analisis SET estado='convertido',progreso=100,id_analisis=? WHERE id_borrador=?")->execute([$analysisId,$id]); audit($pdo,$userId,'convertir_borrador',$analysisId);$pdo->commit();respond(['ok'=>true,'analysis_id'=>$analysisId]);
         } catch(Throwable $e) {if($pdo->inTransaction())$pdo->rollBack();error_log('LinkSight draft conversion failed: '.$e->getMessage());fail('No se pudo terminar el borrador.',500);}
     }
@@ -385,8 +452,8 @@ if ($action === 'demo-report' && in_array($method, ['GET','PATCH','DELETE'], tru
 }
 
 if ($action === 'reports' && $method === 'GET') {
-    $admin=isAdmin($pdo,$userId);$sql="SELECT a.id_analisis id,a.codigo,o.url,a.tipo,a.estado,a.creado_en fecha,COUNT(h.id_hallazgo) hallazgos,0 simulado FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo LEFT JOIN hallazgos h ON h.id_analisis=a.id_analisis WHERE " . ($admin?'1=1':'(a.id_usuario=? OR au.id_usuario=?)') . ' GROUP BY a.id_analisis,a.codigo,o.url,a.tipo,a.estado,a.creado_en ORDER BY a.creado_en DESC';
-    $q=$pdo->prepare($sql);$q->execute($admin?[]:[$userId,$userId]);$items=$q->fetchAll();
+    $admin=isAdmin($pdo,$userId);$sql="SELECT a.id_analisis id,a.codigo,o.url,a.tipo,a.estado,a.creado_en fecha,COUNT(h.id_hallazgo) hallazgos,0 simulado FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo LEFT JOIN hallazgos h ON h.id_analisis=a.id_analisis WHERE " . ($admin?'1=1':'a.id_usuario=?') . ' GROUP BY a.id_analisis,a.codigo,o.url,a.tipo,a.estado,a.creado_en ORDER BY a.creado_en DESC';
+    $q=$pdo->prepare($sql);$q->execute($admin?[]:[$userId]);$items=$q->fetchAll();
     if($admin){$q=$pdo->query("SELECT id_informe_demo id,CONCAT('DEMO-',id_informe_demo) codigo,url,'simulado' tipo,'demostracion' estado,fecha_analisis fecha,JSON_LENGTH(hallazgos) hallazgos,1 simulado FROM informes_demo ORDER BY fecha_analisis DESC");$items=array_merge($items,$q->fetchAll());}
     usort($items,static fn($a,$b)=>strcmp((string)$b['fecha'],(string)$a['fecha']));respond(['ok'=>true,'items'=>$items]);
 }
@@ -418,33 +485,53 @@ if ($action === 'history' && $method === 'GET') {
 
 if ($action === 'analysis' && $method === 'POST') {
     requireCsrf(); $data=input();
-    $url=trim((string)($data['url']??'')); $type=(string)($data['type']??'completo');
-    $allowedTypes=['estatico','dinamico','completo'];
+    $url=trim((string)($data['url']??'')); $type=(string)($data['type']??'completo'); $profile=(string)($data['profile']??'normal');
     if (strlen($url)>2048 || !filter_var($url,FILTER_VALIDATE_URL)) fail('Introduce una URL válida con http o https.');
     try { $parts=parse_url($url); } catch (ValueError $e) { fail('Introduce una URL válida con http o https.'); }
     if (!is_array($parts) || !in_array(strtolower((string)($parts['scheme']??'')),['http','https'],true) || isset($parts['user']) || isset($parts['pass'])) fail('Introduce una URL válida con http o https.');
-    if (!in_array($type,$allowedTypes,true)) fail('El tipo de análisis no es válido.');
+    if (!in_array($type,SCAN_TYPES,true)) fail('El tipo de análisis no es válido: elige dinámico o completo.');
+    if (!in_array($profile,SCAN_PROFILES,true)) fail('El perfil de análisis no es válido.');
     if (empty($data['authorized'])) fail('Confirma que tienes autorización para analizar el sitio.');
-    $allowedModules=['Inyección SQL','XSS (Cross-Site Scripting)','Path traversal','Open redirect','Dependencias (OSV y NVD)','Cabeceras de seguridad HTTP'];
-    $moduleNames=is_array($data['modules']??null)?$data['modules']:[];
-    if(count($moduleNames)>6 || count(array_filter($moduleNames,static fn($name)=>!is_string($name)||!in_array($name,$allowedModules,true)))>0) fail('La selección de módulos no es válida.');
-    $moduleNames=array_values(array_unique($moduleNames));
+    $moduleIds=scanModuleIds($pdo,$data['modules']??[],$profile);
     $pdo->beginTransaction();
     try {
-        $stmt=$pdo->prepare('INSERT INTO objetivos (id_usuario,url) VALUES (?,?)');$stmt->execute([$userId,$url]);$targetId=(int)$pdo->lastInsertId();
-        $stmt=$pdo->prepare('INSERT INTO autorizaciones (id_objetivo,id_usuario) VALUES (?,?)');$stmt->execute([$targetId,$userId]);$authId=(int)$pdo->lastInsertId();
+        $authId=scanAuthorization($pdo,$userId,$url);
         $code='A'.str_pad(substr((string)hrtime(true),-9),9,'0',STR_PAD_LEFT);
-        $stmt=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,validar_con_ia,formato_informe) VALUES (?,?,?,?,'pendiente',?,?)");
-        $stmt->execute([$code,$userId,$authId,$type,!empty($data['ai'])?1:0,'md_pdf']);$analysisId=(int)$pdo->lastInsertId();
-        if ($moduleNames) {
-            $marks=implode(',',array_fill(0,count($moduleNames),'?'));
-            $stmt=$pdo->prepare("SELECT id_modulo FROM modulos WHERE nombre IN ($marks)");$stmt->execute($moduleNames);
-            $insert=$pdo->prepare('INSERT IGNORE INTO analisis_modulos (id_analisis,id_modulo) VALUES (?,?)');
-            foreach($stmt->fetchAll(PDO::FETCH_COLUMN) as $moduleId)$insert->execute([$analysisId,$moduleId]);
-        }
+        $stmt=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,perfil,validar_con_ia,formato_informe) VALUES (?,?,?,?,'pendiente',?,?,?)");
+        $stmt->execute([$code,$userId,$authId,$type,$profile,!empty($data['ai'])?1:0,'md_pdf']);$analysisId=(int)$pdo->lastInsertId();
+        $insert=$pdo->prepare('INSERT INTO analisis_modulos (id_analisis,id_modulo) VALUES (?,?)');
+        foreach($moduleIds as $moduleId)$insert->execute([$analysisId,$moduleId]);
         audit($pdo,$userId,'lanzar_analisis',$analysisId);$pdo->commit();
-        respond(['ok'=>true,'analysis'=>['id'=>$analysisId,'code'=>$code,'state'=>'pendiente'] ],201);
+        respond(['ok'=>true,'analysis'=>['id'=>$analysisId,'code'=>$code,'state'=>'pendiente','profile'=>$profile] ],201);
     } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack();error_log('LinkSight analysis creation failed: '.$e->getMessage());fail('No se pudo guardar el análisis.',500); }
+}
+
+// Consulta ligera para el polling de la pantalla de informe: solo lee la BD.
+if ($action === 'analysis-status' && $method === 'GET') {
+    $id=analysisId(); $admin=isAdmin($pdo,$userId);
+    $stmt=$pdo->prepare('SELECT a.id_analisis,a.estado,a.perfil,a.creado_en,a.finalizado_en,a.id_usuario,(SELECT COUNT(*) FROM hallazgos h WHERE h.id_analisis=a.id_analisis) hallazgos FROM analisis a WHERE a.id_analisis=?' . ($admin?'':' AND a.id_usuario=?'));
+    $stmt->execute($admin?[$id]:[$id,$userId]); $row=$stmt->fetch(); if(!$row) fail('No se encontró ese análisis.',404);
+    $row['propio']=(int)$row['id_usuario']===$userId; unset($row['id_usuario']);
+    respond(['ok'=>true,'status'=>$row]);
+}
+
+// Cancelar solo análisis propios que el escáner aún no ha cogido. La condición va en el UPDATE
+// para que no haya carrera con el escáner cuando lo pasa a 'en_curso'.
+if ($action === 'analysis-cancel' && $method === 'POST') {
+    requireCsrf(); $id=analysisId();
+    $pdo->beginTransaction();
+    try {
+        $stmt=$pdo->prepare("UPDATE analisis SET estado='fallido',finalizado_en=NOW() WHERE id_analisis=? AND id_usuario=? AND estado='pendiente'");
+        $stmt->execute([$id,$userId]);
+        if ($stmt->rowCount()!==1) {
+            $pdo->rollBack();
+            $q=$pdo->prepare('SELECT estado FROM analisis WHERE id_analisis=? AND id_usuario=?');$q->execute([$id,$userId]);$state=$q->fetchColumn();
+            if ($state===false) fail('No se encontró ese análisis.',404);
+            fail($state==='en_curso'?'El análisis ya está en curso y no se puede cancelar desde la web.':'Solo se pueden cancelar análisis pendientes.',409);
+        }
+        audit($pdo,$userId,'cancelar_analisis',$id);$pdo->commit();
+        respond(['ok'=>true,'state'=>'fallido']);
+    } catch(PDOException $e) { if($pdo->inTransaction())$pdo->rollBack();error_log('LinkSight analysis cancel failed: '.$e->getMessage());fail('No se pudo cancelar el análisis.',500); }
 }
 
 if ($action === 'report' && $method === 'GET') {
@@ -453,13 +540,25 @@ if ($action === 'report' && $method === 'GET') {
         $demoId=filter_var($_GET['demo_id'],FILTER_VALIDATE_INT);if(!$demoId||$demoId<1)fail('Informe simulado no válido.');
         $q=$pdo->prepare('SELECT d.*,u.nombre generador_nombre,u.apellidos generador_apellidos FROM informes_demo d JOIN usuarios u ON u.id_usuario=d.id_usuario_generador WHERE d.id_informe_demo=?');$q->execute([$demoId]);$demo=$q->fetch();if(!$demo)fail('No se encontró ese informe simulado.',404);$demo['hallazgos']=json_decode($demo['hallazgos'],true)?:[];$demo['simulado']=true;respond(['ok'=>true,'demo'=>$demo]);
     }
-    $id=(int)($_GET['id']??0);
+    $id=analysisId();
     $admin=isAdmin($pdo,$userId);
-    $stmt=$pdo->prepare('SELECT a.id_analisis,a.codigo,o.url objetivo,a.tipo,a.estado,a.creado_en,a.finalizado_en,a.notas FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo WHERE a.id_analisis=?' . ($admin?'':' AND (a.id_usuario=? OR au.id_usuario=?)'));
-    $stmt->execute($admin?[$id]:[$id,$userId,$userId]);$analysis=$stmt->fetch();if(!$analysis)fail('No se encontró ese informe.',404);
-    $stmt=$pdo->prepare('SELECT h.id_hallazgo,h.severidad,h.archivo,h.linea,h.evidencia,h.estado,h.explicacion_ia,h.correccion_ia,t.nombre tipo,t.categoria FROM hallazgos h JOIN tipos_vulnerabilidad t ON t.id_tipo=h.id_tipo WHERE h.id_analisis=? ORDER BY FIELD(h.severidad,"critica","alta","media","baja"),h.id_hallazgo');$stmt->execute([$id]);$findings=$stmt->fetchAll();
+    $stmt=$pdo->prepare('SELECT a.id_analisis,a.codigo,o.url objetivo,a.tipo,a.estado,a.perfil,a.validar_con_ia,a.creado_en,a.finalizado_en,a.notas,a.id_usuario FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo WHERE a.id_analisis=?' . ($admin?'':' AND a.id_usuario=?'));
+    $stmt->execute($admin?[$id]:[$id,$userId]);$analysis=$stmt->fetch();if(!$analysis)fail('No se encontró ese informe.',404);
+    $analysis['propio']=(int)$analysis['id_usuario']===$userId; unset($analysis['id_usuario']);
+    $stmt=$pdo->prepare("SELECT h.id_hallazgo,h.severidad,h.archivo,h.linea,h.evidencia,h.estado,h.validado_ia,h.explicacion_ia,h.correccion_ia,t.nombre tipo,t.categoria FROM hallazgos h JOIN tipos_vulnerabilidad t ON t.id_tipo=h.id_tipo WHERE h.id_analisis=? ORDER BY FIELD(h.severidad,'critica','alta','media','baja'),h.id_hallazgo");$stmt->execute([$id]);$findings=$stmt->fetchAll();
+    $counts=['critica'=>0,'alta'=>0,'media'=>0,'baja'=>0,'falso_positivo'=>0];
+    foreach($findings as &$finding){
+        $finding['evidencia']=decodeEvidence((string)$finding['evidencia']);
+        $cwe=$finding['evidencia']['cwe_id']??null;
+        $finding['cwe']=is_scalar($cwe)&&$cwe!==''?(string)$cwe:null;
+        $finding['validado_ia']=(int)$finding['validado_ia'];
+        if($finding['estado']==='falso_positivo')$counts['falso_positivo']++;else $counts[$finding['severidad']]++;
+    }
+    unset($finding);
+    // Solo el resumen: 'ruta' apunta a un fichero del contenedor del escáner y no se expone.
+    $stmt=$pdo->prepare("SELECT resumen_ejecutivo,generado_en FROM informes WHERE id_analisis=? ORDER BY formato='md' DESC LIMIT 1");$stmt->execute([$id]);$summary=$stmt->fetch()?:null;
     $stmt=$pdo->prepare('SELECT paquete,version,cve_id,cvss,fuente FROM dependencias WHERE id_analisis=? ORDER BY cvss DESC,paquete');$stmt->execute([$id]);$dependencies=$stmt->fetchAll();
-    respond(['ok'=>true,'analysis'=>$analysis,'findings'=>$findings,'dependencies'=>$dependencies]);
+    respond(['ok'=>true,'analysis'=>$analysis,'summary'=>$summary,'counts'=>$counts,'findings'=>$findings,'dependencies'=>$dependencies]);
 }
 
 if ($action === 'settings' && $method === 'GET') {
