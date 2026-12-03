@@ -503,8 +503,8 @@ if ($action === 'analysis' && $method === 'POST') {
     try {
         $authId=scanAuthorization($pdo,$userId,$url);
         $code='A'.str_pad(substr((string)hrtime(true),-9),9,'0',STR_PAD_LEFT);
-        $stmt=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,perfil,validar_con_ia,formato_informe) VALUES (?,?,?,?,'pendiente',?,?,?)");
-        $stmt->execute([$code,$userId,$authId,$type,$profile,!empty($data['ai'])?1:0,'md_pdf']);$analysisId=(int)$pdo->lastInsertId();
+        $stmt=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,perfil,validar_con_ia) VALUES (?,?,?,?,'pendiente',?,?)");
+        $stmt->execute([$code,$userId,$authId,$type,$profile,!empty($data['ai'])?1:0]);$analysisId=(int)$pdo->lastInsertId();
         $insert=$pdo->prepare('INSERT INTO analisis_modulos (id_analisis,id_modulo) VALUES (?,?)');
         foreach($moduleIds as $moduleId)$insert->execute([$analysisId,$moduleId]);
         audit($pdo,$userId,'lanzar_analisis',$analysisId);$pdo->commit();
