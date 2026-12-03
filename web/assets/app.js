@@ -60,17 +60,19 @@
   function renderNucleiPlan(){
     const box=document.querySelector('#nuclei-plan');if(!box)return;
     const profile=document.querySelector('input[name="scan-profile"]:checked')?.value||'normal';const cfg=nucleiProfiles[profile]||nucleiProfiles.normal;
-    const checked=new Set([...document.querySelectorAll('.module input:checked')].map(input=>input.closest('.module')?.dataset.module));
-    const rows=scanModules.map(([name,,tag])=>{
-      const headers=tag==='misconfig';
-      if(!checked.has(name))return `<li class="plan-off"><span>–</span><b>${h(name)}</b> <small>no seleccionado</small></li>`;
-      if(headers&&!cfg.headers)return `<li class="plan-skip"><span>✖</span><b>${h(name)}</b> <small>no se revisa con el perfil Express</small></li>`;
-      return `<li class="plan-on"><span>✔</span><b>${h(name)}</b> <small>plantillas <code>${h(tag)}</code>${headers?' · cabeceras ausentes, listados de directorios, paneles y ficheros expuestos (incluye avisos informativos)':''}</small></li>`;
-    });
-    const active=scanModules.filter(([name,,tag])=>checked.has(name)&&(tag!=='misconfig'||cfg.headers)).length;
+    // Express no revisa cabeceras: se oculta la casilla y se recuerda su estado para cuando se vuelva a otro perfil.
+    const headersCard=document.querySelector('.module[data-module="Cabeceras de seguridad HTTP"]');
+    if(headersCard){const input=headersCard.querySelector('input');
+      if(!cfg.headers&&!headersCard.classList.contains('hidden')){headersCard.dataset.wasChecked=String(input.checked);input.checked=false;headersCard.classList.add('hidden')}
+      else if(cfg.headers&&headersCard.classList.contains('hidden')){headersCard.classList.remove('hidden');input.checked=headersCard.dataset.wasChecked!=='false'}}
+    const summary=document.querySelector('#summary-modules');if(summary)summary.textContent=`${document.querySelectorAll('.module input:checked').length} seleccionados`;
+    const checked=new Set([...document.querySelectorAll('.module:not(.hidden) input:checked')].map(input=>input.closest('.module')?.dataset.module));
+    const active=scanModules.filter(([name])=>checked.has(name));
+    const rows=active.map(([name,,tag])=>`<li class="plan-on"><span>✔</span><b>${h(name)}</b> <small>plantillas <code>${h(tag)}</code>${tag==='misconfig'?' · cabeceras ausentes, listados de directorios, paneles y ficheros expuestos (incluye avisos informativos)':''}</small></li>`);
     const facts=[`Severidad <b>${cfg.severities}</b>`,cfg.intrusive?'incluye pruebas intrusivas y de fuzzing':'sin pruebas intrusivas, de fuzzing ni de DoS',`${cfg.rate} peticiones/s · ${cfg.conc} en paralelo`,`espera ${cfg.timeout} s por respuesta`,cfg.retries?`${cfg.retries} reintentos`:'sin reintentos',`máx. <b>${cfg.max}</b>`];
-    box.innerHTML=`<h4>Qué revisará Nuclei · Perfil ${h(profileLabel(profile))}</h4><ul class="nuclei-plan-list">${rows.join('')}</ul><p class="tiny">${facts.join(' · ')}</p>${!active?'<p class="plan-warning">Con esta selección Nuclei no ejecutaría ninguna prueba: marca al menos un módulo'+(profile==='express'?' distinto de cabeceras':'')+'.</p>':''}${cfg.intrusive?'<p class="plan-warning">⚠ Este perfil lanza pruebas intrusivas y de fuzzing que pueden crear datos o cargar la web. Úsalo solo en webs propias o con autorización expresa.</p>':''}`;
+    box.innerHTML=`<h4>Qué revisará Nuclei · Perfil ${h(profileLabel(profile))}</h4>${rows.length?`<ul class="nuclei-plan-list">${rows.join('')}</ul>`:'<p class="plan-warning">Con esta selección Nuclei no ejecutaría ninguna prueba: marca al menos un módulo.</p>'}<p class="tiny">${facts.join(' · ')}</p>${cfg.intrusive?'<p class="plan-warning">⚠ Este perfil lanza pruebas intrusivas y de fuzzing que pueden crear datos o cargar la web. Úsalo solo en webs propias o con autorización expresa.</p>':''}`;
   }
+
   const scanProfiles={express:['Express','hasta 15 min'],normal:['Normal','hasta 1 h'],profundo:['Profundo','hasta 2 h']};
   const profileLabel = value => scanProfiles[value]?.[0] || value || '—';
   const stateClass = value => value==='completado'?'pill-green':value==='fallido'?'pill-red':'pill-purple';
