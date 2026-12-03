@@ -182,6 +182,8 @@ function validateModules(mixed $modules): array {
 // Tipos y módulos que procesa el escáner (Nuclei). 'estatico' y 'Dependencias' no tienen motor.
 const SCAN_TYPES = ['dinamico','completo'];
 const SCAN_PROFILES = ['express','normal','profundo'];
+// Nombre que envía el formulario => id_modulo que usa el escáner (5 = Dependencias, no se usa).
+const SCAN_MODULE_IDS = ['Inyección SQL'=>1,'XSS (Cross-Site Scripting)'=>2,'Path traversal'=>3,'Open redirect'=>4,'Cabeceras de seguridad HTTP'=>6];
 const SCAN_MODULES = ['Inyección SQL','XSS (Cross-Site Scripting)','Path traversal','Open redirect','Cabeceras de seguridad HTTP'];
 
 function requireValidSession(PDO $pdo): int {
@@ -206,11 +208,15 @@ function scanModuleIds(PDO $pdo, mixed $names, string $profile): array {
     $names = array_values(array_unique($names));
     if (!$names) fail('Selecciona al menos un módulo de seguridad.');
     if ($profile === 'express' && $names === ['Cabeceras de seguridad HTTP']) fail('El perfil Express no revisa cabeceras: añade otro módulo o elige otro perfil.');
-    $marks = implode(',', array_fill(0, count($names), '?'));
-    $q = $pdo->prepare("SELECT id_modulo FROM modulos WHERE nombre IN ($marks)");
-    $q->execute($names);
+    $wanted = array_map(static fn($name) => SCAN_MODULE_IDS[$name], $names);
+    $marks = implode(',', array_fill(0, count($wanted), '?'));
+    $q = $pdo->prepare("SELECT id_modulo FROM modulos WHERE id_modulo IN ($marks)");
+    $q->execute($wanted);
     $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-    if (count($ids) !== count($names)) fail('Faltan módulos en la base de datos.', 503);
+    if (count($ids) !== count($wanted)) {
+        error_log('LinkSight: faltan módulos en la tabla modulos. Pedidos: ' . implode(',', $wanted) . ' encontrados: ' . implode(',', $ids));
+        fail('Faltan módulos en la base de datos (tabla modulos, ids ' . implode(',', array_diff($wanted, $ids)) . ').', 503);
+    }
     return $ids;
 }
 
