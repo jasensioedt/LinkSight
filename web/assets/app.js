@@ -206,18 +206,28 @@
     const recentCard=document.querySelector('#dashboard-recent');
     if(recentCard&&data.recent.length)recentCard.querySelector('p.muted')?.replaceWith(document.createRange().createContextualFragment(tableMarkup(data.recent)));
   }
-  function repaintHistory(){
+  function historyVisible(){
     const q=(document.querySelector('#history-search')?.value||'').toLocaleLowerCase('es');
     const type=document.querySelector('#type-filter')?.value||'';
     const severity=document.querySelector('#severity-filter')?.value||'';
-    const visible=liveScans.filter(r=>(!q||`${r.codigo} ${r.objetivo}`.toLocaleLowerCase('es').includes(q))&&(!type||typeLabel(r.tipo)===type)&&(!severity||severityLabel(r.severidad_max)===severity));
+    return liveScans.filter(r=>(!q||`${r.codigo} ${r.objetivo}`.toLocaleLowerCase('es').includes(q))&&(!type||typeLabel(r.tipo)===type)&&(!severity||severityLabel(r.severidad_max)===severity));
+  }
+  function repaintHistory(){
+    const visible=historyVisible();
     const target=document.querySelector('#history-table');if(target)target.innerHTML=tableMarkup(visible);
   }
   filterHistory=repaintHistory;
+  // CSV para Excel en español: separador ';', BOM UTF-8 y solo las filas que se ven con los filtros actuales.
+  // Las celdas que empiezan por = + - @ se prefijan con ' para que Excel no las ejecute como fórmula.
   function exportLiveCSV(){
-    const rows=[['ID','Sitio web','Tipo','Fecha','Hallazgos','Severidad máxima','Estado'],...liveScans.map(x=>[x.codigo,x.objetivo,typeLabel(x.tipo),x.fecha,x.hallazgos,severityLabel(x.severidad_max),stateLabel(x.estado)])];
-    const csv=rows.map(row=>row.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
-    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));link.download='linksight-historial.csv';link.click();URL.revokeObjectURL(link.href);
+    const visible=historyVisible();
+    const cell=value=>{let text=String(value??'');if(/^[=+\-@\t\r]/.test(text))text="'"+text;return '"'+text.replaceAll('"','""')+'"'};
+    const rows=[['ID','Sitio web','Tipo','Perfil','Fecha','Hallazgos','Severidad máxima','Estado'],...visible.map(x=>[x.codigo,x.objetivo,typeLabel(x.tipo),x.perfil?profileLabel(x.perfil):'',prettyDate(x.fecha),Number(x.hallazgos||0),x.severidad_max?severityLabel(x.severidad_max):'',stateLabel(x.estado)])];
+    if(!visible.length){notify('No hay análisis que exportar con los filtros actuales.');return}
+    const csv=rows.map(row=>row.map(cell).join(';')).join('\r\n');
+    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));link.download=`linksight-historial-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    notify(`${visible.length} ${visible.length===1?'análisis exportado':'análisis exportados'}.`);
   }
   async function hydrateHistory(){const data=await api('history');liveScans=data.items||[];repaintHistory()}
   async function hydrateReport(){

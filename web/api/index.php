@@ -485,7 +485,7 @@ if ($action === 'dashboard' && $method === 'GET') {
 }
 
 if ($action === 'history' && $method === 'GET') {
-    $sql = "SELECT a.id_analisis,a.codigo,o.url objetivo,a.tipo,a.estado,a.creado_en fecha,COUNT(h.id_hallazgo) hallazgos,CASE MIN(FIELD(h.severidad,'critica','alta','media','baja')) WHEN 1 THEN 'critica' WHEN 2 THEN 'alta' WHEN 3 THEN 'media' WHEN 4 THEN 'baja' ELSE NULL END severidad_max FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo LEFT JOIN hallazgos h ON h.id_analisis=a.id_analisis WHERE a.id_usuario=? GROUP BY a.id_analisis,a.codigo,o.url,a.tipo,a.estado,a.creado_en ORDER BY a.creado_en DESC";
+    $sql = "SELECT a.id_analisis,a.codigo,o.url objetivo,a.tipo,a.perfil,a.estado,a.creado_en fecha,COUNT(h.id_hallazgo) hallazgos,CASE MIN(FIELD(h.severidad,'critica','alta','media','baja')) WHEN 1 THEN 'critica' WHEN 2 THEN 'alta' WHEN 3 THEN 'media' WHEN 4 THEN 'baja' ELSE NULL END severidad_max FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo LEFT JOIN hallazgos h ON h.id_analisis=a.id_analisis WHERE a.id_usuario=? GROUP BY a.id_analisis,a.codigo,o.url,a.tipo,a.perfil,a.estado,a.creado_en ORDER BY a.creado_en DESC";
     $stmt=$pdo->prepare($sql);$stmt->execute([$userId]);respond(['ok'=>true,'items'=>$stmt->fetchAll()]);
 }
 
