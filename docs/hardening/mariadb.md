@@ -15,7 +15,16 @@ Hazlos en orden y comprueba que la web funciona (iniciar sesión, panel, crear u
 | 6. Backups seguros | Contraseña en `ps`, base `mysql` en MEGA sin cifrar, una única copia | CT backups | Bajo |
 | 7. (Opcional) Cifrado en reposo | Robo del disco o de los ficheros de datos | CT MariaDB | Medio |
 
-Las rutas `database/...` son las del repositorio copiado en el CT de MariaDB (por ejemplo `Web/linksight/database`).
+Los scripts de `database/` se ejecutan desde una copia del repositorio (rama `dev`) en el CT de MariaDB:
+
+```sh
+# primera vez, como root en el CT de MariaDB
+git clone -b dev https://github.com/jasensioedt/LinkSight.git /root/ls
+# las siguientes veces
+git -C /root/ls pull
+```
+
+En esta guía, `cd /root/ls/database` sustituye a `cd Web/linksight/database`.
 
 ---
 
@@ -37,12 +46,20 @@ Hasta ahora `linksight_app` tenía `SELECT, INSERT, UPDATE, DELETE` sobre **toda
 La migración `005_vistas_invoker.sql` cambia las vistas a `SQL SECURITY INVOKER`: quien consulta una vista ya no lo hace con los permisos de `root`, sino con los suyos.
 
 ```sh
-cd Web/linksight/database
+cd /root/ls/database
 bash scripts/migrate.sh --status      # debe salir PENDIENTE 005_vistas_invoker
 bash scripts/migrate.sh
 ```
 
 El script comprueba antes que el usuario y todas las tablas existen; si falta algo, se detiene **sin tocar** los permisos actuales.
+
+Si `--status` o la ejecución dicen *«La base 'linksight' ya tiene tablas pero no hay historial de migraciones»* (base creada a mano), no se ha tocado nada.
+Marca como ya aplicadas las migraciones hasta la 004 y vuelve a lanzarlo:
+
+```sh
+bash scripts/migrate.sh --baseline 004_escaner_perfil
+bash scripts/migrate.sh            # aplica solo la 005 y los permisos
+```
 
 **Comprobación**
 
@@ -52,7 +69,7 @@ SELECT table_name, security_type FROM information_schema.views WHERE table_schem
 ```
 
 Entra en la web y recorre panel, historial, nuevo análisis, informe, borradores, ajustes y perfil.
-Si algo falla con un error 500, el log de la API (`docker compose logs api`) dirá `command denied ... for table 'X'`.
+Si algo falla con un error 500, el log de PHP en `10.10.10.2` (`journalctl -u 'php*-fpm' -n 50` o `/var/log/nginx/error.log`) dirá `command denied ... for table 'X'`.
 
 **Vuelta atrás**
 
@@ -100,7 +117,7 @@ El fichero [`database/conf/60-linksight-seguridad.cnf`](../../database/conf/60-l
 Todas las opciones llevan el prefijo `loose-`: si alguna no existe en la versión instalada, MariaDB arranca igualmente.
 
 ```sh
-install -m 644 Web/linksight/database/conf/60-linksight-seguridad.cnf /etc/mysql/mariadb.conf.d/
+install -m 644 /root/ls/database/conf/60-linksight-seguridad.cnf /etc/mysql/mariadb.conf.d/
 install -d -o mysql -g adm -m 750 /var/log/mysql
 mariadbd --help --verbose >/dev/null && echo "configuración válida"
 systemctl restart mariadb && systemctl is-active mariadb
@@ -140,7 +157,7 @@ Ahora MariaDB escucha en todas las interfaces (`bind-address = 0.0.0.0`) y cualq
 **Solo toca el puerto 3306**: el SSH y el resto del tráfico no cambian.
 
 ```sh
-cd Web/linksight/database
+cd /root/ls/database
 bash scripts/firewall.sh            # estado y conexiones actuales al 3306
 bash scripts/firewall.sh --apply    # aborta si hay conexiones activas desde IPs que no están en la lista
 ```
@@ -190,17 +207,30 @@ chown mysql:mysql *.pem && chmod 600 *-key.pem
 En el `.cnf`, quita el `#` de `ssl_ca`, `ssl_cert`, `ssl_key` y `tls_version` (**no** de `require_secure_transport`) y reinicia.
 Comprueba con `SHOW VARIABLES LIKE 'have_ssl';` (debe salir `YES`). La web sigue funcionando sin cambios.
 
-### 5.2 Web
+### 5.2 Web (10.10.10.2, PHP-FPM)
+
+El código ya viene preparado (se instala con `scripts/actualizar-web.sh`) y **no hace nada** mientras no definas `DB_SSL_CA`.
 
 ```sh
-# en 10.10.10.2, carpeta de la web
-cp ca.pem certs/ca.pem                       # solo el certificado público de la CA
-echo 'DB_SSL_CA=/etc/linksight/certs/ca.pem' >> .env
-docker compose up -d
+# en 10.10.10.2, como root
+install -d -m 755 /etc/linksight
+install -m 644 ca.pem /etc/linksight/ca.pem          # solo el certificado público de la CA
+# Busca dónde está definida DB_PASSWORD (normalmente el pool de PHP-FPM):
+grep -rn "DB_PASSWORD" /etc/php/*/fpm/pool.d/ /etc/environment 2>/dev/null
 ```
 
-La API verifica el certificado del servidor. Si la ruta está mal, devuelve 503 y lo indica en `docker compose logs api`.
-**Vuelta atrás**: borra la línea `DB_SSL_CA` de `.env` y `docker compose up -d`.
+En ese mismo fichero, junto a `env[DB_PASSWORD] = ...`, añade:
+
+```ini
+env[DB_SSL_CA] = /etc/linksight/ca.pem
+```
+
+y recarga: `systemctl reload 'php*-fpm'`.
+
+La API verifica el certificado del servidor. Si la ruta está mal, devuelve 503 y lo deja en el log de PHP (`LinkSight database TLS: DB_SSL_CA no es legible`).
+**Vuelta atrás**: borra la línea `env[DB_SSL_CA]` y `systemctl reload 'php*-fpm'`.
+
+(Si usas el despliegue con Docker de `web/compose.yaml`: copia la CA a `web/certs/ca.pem`, pon `DB_SSL_CA=/etc/linksight/certs/ca.pem` en `.env` y `docker compose up -d`.)
 
 ### 5.3 Escáner y backup
 
