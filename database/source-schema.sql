@@ -1,8 +1,8 @@
 -- =====================================================================
 --  LinkSight · Base de datos de la aplicación web
 --  Motor: MySQL 5.7+ / 8.x o MariaDB 10.4+ (InnoDB, utf8mb4)
---  Ejecutar en VM-BD (192.168.50.20) como administrador de MySQL:
---      mysql -u root -p < linksight.sql
+--  HISTÓRICO, solo de referencia: NO lo ejecutes. El esquema vigente está en
+--  database/migrations/ y se aplica con database/scripts/migrate.sh.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -19,10 +19,8 @@ USE linksight;
 --    Solo puede conectarse desde VM-WEB y no puede borrar tablas.
 --    CAMBIA la contraseña antes de ejecutar.
 -- ---------------------------------------------------------------------
-CREATE USER IF NOT EXISTS 'linksight_app'@'192.168.50.10'
-  IDENTIFIED BY 'CAMBIAR_ESTA_CLAVE';
-GRANT SELECT, INSERT, UPDATE, DELETE ON linksight.* TO 'linksight_app'@'192.168.50.10';
-FLUSH PRIVILEGES;
+-- (Eliminado: creaba el usuario con una contraseña de ejemplo conocida.
+--  Los permisos de la app los gestiona database/scripts/migrate.sh.)
 
 -- ---------------------------------------------------------------------
 -- 3. Personas y acceso

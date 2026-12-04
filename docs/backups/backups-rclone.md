@@ -48,6 +48,8 @@ Desde el contenedor `linksightBKP` automatizamos la copia de los datos con un sc
 2. **Copia de la web** con `rsync` por SSH desde `10.10.10.2`.
 3. **Subida a MEGA** con `rclone sync`, que deja la carpeta `CopiasDatos` de MEGA como un espejo de la carpeta local `/root/backup_linksight/`.
 
+> **Versión mejorada:** este script deja la contraseña visible en `ps`, vuelca también la base `mysql` (con los hashes de todas las cuentas), sube a MEGA sin cifrar y guarda una sola copia que se sobrescribe cada día. Se sustituye por [`database/scripts/backup.sh`](../../database/scripts/backup.sh); pasos en [docs/hardening/mariadb.md](../hardening/mariadb.md#6-backups-seguros).
+
 ```bash
 #!/bin/bash
 set -e

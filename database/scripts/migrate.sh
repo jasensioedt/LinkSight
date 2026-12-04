@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Aplica las migraciones pendientes de db/migrations/*.sql, en orden, una sola vez cada una,
-# y deja al usuario de la aplicación con privilegios mínimos.
+# y deja al usuario de la aplicación con privilegios mínimos (tabla a tabla).
 #
 #   migrate.sh                     aplica lo pendiente
 #   migrate.sh --status            lista aplicadas / pendientes
@@ -65,12 +65,48 @@ for f in "${files[@]}"; do
 done
 
 if [ "$MODE" = "run" ]; then
-  # Mínimo privilegio: la imagen de Docker da ALL PRIVILEGES a MYSQL_USER; aquí se recorta.
+  # Mínimo privilegio: permisos tabla a tabla, solo lo que usa web/api/index.php.
+  # Si añades una tabla o la API empieza a usar otra operación, añádela aquí.
+  # Sin acceso a: schema_migraciones, UPDATE/DELETE en auditoria, escritura en catálogos
+  # (roles, modulos, tipos_vulnerabilidad) ni en lo que escribe el escáner (hallazgos, informes, dependencias).
+  APP_GRANTS=(
+    "SELECT                         roles"
+    "SELECT, INSERT, UPDATE         usuarios"
+    "SELECT, INSERT, UPDATE         preferencias"
+    "SELECT, INSERT, UPDATE, DELETE sesiones"
+    "SELECT, INSERT                 objetivos"
+    "SELECT, INSERT                 autorizaciones"
+    "SELECT, INSERT, UPDATE         analisis"
+    "SELECT                         modulos"
+    "SELECT, INSERT                 analisis_modulos"
+    "SELECT                         tipos_vulnerabilidad"
+    "SELECT                         hallazgos"
+    "SELECT                         dependencias"
+    "SELECT                         informes"
+    "INSERT                         auditoria"
+    "SELECT, INSERT, UPDATE, DELETE borradores_analisis"
+    "SELECT, INSERT, UPDATE, DELETE informes_demo"
+    "SELECT                         v_perfil_estadisticas"
+  )
   if [ -n "${MYSQL_USER:-}" ]; then
     check_ident "$MYSQL_USER"
-    sql -e "REVOKE ALL PRIVILEGES ON \`$DB\`.* FROM '$MYSQL_USER'@'$MYSQL_APP_HOST'" 2>/dev/null || true
-    sql -e "GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DB\`.* TO '$MYSQL_USER'@'$MYSQL_APP_HOST'"
-    log "Privilegios de '$MYSQL_USER'@'$MYSQL_APP_HOST': SELECT, INSERT, UPDATE, DELETE"
+    exists=$(sql -N -B -e "SELECT COUNT(*) FROM mysql.user WHERE User='$MYSQL_USER' AND Host='$MYSQL_APP_HOST'")
+    [ "$exists" != 0 ] || die "No existe el usuario '$MYSQL_USER'@'$MYSQL_APP_HOST'. Créalo primero (ver web/README.md) o ajusta MYSQL_APP_HOST."
+    # Antes de quitar nada, comprueba que existen todas las tablas: si faltara una, el GRANT fallaría
+    # después del REVOKE y la web se quedaría sin acceso.
+    for g in "${APP_GRANTS[@]}"; do
+      table="${g##* }"; check_ident "$table"
+      [ "$(sql -N -B -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB' AND table_name='$table'")" != 0 ] \
+        || die "No existe la tabla o vista '$DB.$table'; no se han cambiado los permisos de '$MYSQL_USER'."
+    done
+    # Todo en una sola llamada para que la app no se quede sin permisos entre el REVOKE y los GRANT.
+    grants="REVOKE ALL PRIVILEGES, GRANT OPTION FROM '$MYSQL_USER'@'$MYSQL_APP_HOST';"
+    for g in "${APP_GRANTS[@]}"; do
+      table="${g##* }"; privs="${g% *}"; privs="${privs%"${privs##*[! ]}"}"
+      grants+=" GRANT $privs ON \`$DB\`.\`$table\` TO '$MYSQL_USER'@'$MYSQL_APP_HOST';"
+    done
+    sql -e "$grants" || die "No se pudieron aplicar los permisos de '$MYSQL_USER'. Revísalos con: SHOW GRANTS FOR '$MYSQL_USER'@'$MYSQL_APP_HOST'"
+    log "Privilegios de '$MYSQL_USER'@'$MYSQL_APP_HOST': por tabla (${#APP_GRANTS[@]} objetos), ver APP_GRANTS en migrate.sh"
   fi
   log "Migraciones terminadas ($pending nuevas)."
 fi

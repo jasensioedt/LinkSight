@@ -55,12 +55,23 @@ function db(): PDO {
     $user = getenv('DB_USER') ?: 'linksight_app';
     $pass = getenv('DB_PASSWORD') ?: '';
     if ($pass === '') fail('Falta configurar DB_PASSWORD en el entorno.', 503);
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ];
+    // TLS hacia MariaDB (opcional): con DB_SSL_CA se cifra la conexión y se verifica el certificado del servidor.
+    $sslCa = getenv('DB_SSL_CA') ?: '';
+    if ($sslCa !== '') {
+        if (!is_readable($sslCa)) {
+            error_log('LinkSight database TLS: DB_SSL_CA no es legible: ' . $sslCa);
+            fail('No se pudo conectar con la base de datos. Revisa la configuración del servidor.', 503);
+        }
+        $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = strtolower((string)(getenv('DB_SSL_VERIFY') ?: 'true')) !== 'false';
+    }
     try {
-        $pdo = new PDO("mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4", $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        $pdo = new PDO("mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4", $user, $pass, $options);
         return $pdo;
     } catch (PDOException $e) {
         error_log('LinkSight database connection failed: ' . $e->getMessage());
