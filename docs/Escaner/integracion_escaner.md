@@ -388,5 +388,3 @@ systemctl restart linksight-scanner
 - Los perfiles **Normal** y **Profundo** lanzan pruebas intrusivas y de fuzzing: usarlos solo en webs propias o con autorización expresa del propietario.
 - No conviene lanzar dos análisis de la misma web a la vez.
 - Para que un escaneo vaya más rápido: usar el perfil Express, elegir menos módulos o dar más CPU y RAM al contenedor y subir `MAX_ESCANEOS`. No conviene subir mucho las peticiones por segundo, porque muchas webs bloquean la IP del escáner.
-- La estructura de la base de datos sin datos está en `linksight_estructura.sql`. **No se debe subir al repositorio un volcado con datos**: incluye los hashes de contraseñas y los secretos TOTP de los usuarios.
-- Pendiente: guardar el informe completo en la base de datos para poder mostrarlo en la web.
