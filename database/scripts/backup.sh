@@ -15,7 +15,7 @@
 #   RETENTION_DAYS  días de volcados que se conservan          (def. 14)
 #   WEB_SRC         origen rsync de la web, vacío = no copiar (def. root@10.10.10.2:/var/www/html/)
 #   RCLONE_REMOTE   destino rclone, vacío = no subir          (def. mega:CopiasDatos)
-#                   Recomendado: un remoto crypt, p. ej. megacifrado:   (ver docs/hardening/mariadb.md)
+#                   Recomendado: un remoto crypt de rclone, p. ej. megacifrado:
 set -euo pipefail
 umask 077
 
@@ -30,7 +30,7 @@ RCLONE_REMOTE=${RCLONE_REMOTE-mega:CopiasDatos}
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
-[ -r "$BACKUP_CNF" ] || die "No encuentro $BACKUP_CNF (credenciales de MariaDB, ver docs/hardening/mariadb.md)."
+[ -r "$BACKUP_CNF" ] || die "No encuentro $BACKUP_CNF (credenciales de MariaDB: [client] host, user y password, con chmod 600)."
 perm=$(stat -c '%a' "$BACKUP_CNF"); [[ "$perm" =~ ^[46]00$ ]] || die "$BACKUP_CNF tiene permisos $perm: ejecuta chmod 600 $BACKUP_CNF"
 [[ "$DB_NAME" =~ ^[A-Za-z0-9_]+$ ]] || die "DB_NAME no válido: '$DB_NAME'"
 [[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]] || die "RETENTION_DAYS no válido: '$RETENTION_DAYS'"

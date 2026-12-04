@@ -9,17 +9,15 @@ Despliegue para la topología actual de Proxmox:
 
 ## Preparar MariaDB
 
-El esquema se aplica con las migraciones de `database/` (ver [database/README.md](../database/README.md)). `database/source-schema.sql` es histórico: no lo importes.
+Importa una sola vez `database/init/001-schema.sql` en el CT de base de datos si todavía no has creado las tablas. En una instalación existente, aplica también `database/init/002-profile-drafts-demo.sql` una sola vez; añade las notas de análisis y las tablas de borradores e informes simulados. En una base nueva, importa ambos archivos en orden. El SQL original está conservado en `database/source-schema.sql`; no lo importes además del esquema adaptado.
 
-En MariaDB crea un usuario limitado al host Docker `10.10.10.2`. Usa como contraseña el valor de `DB_PASSWORD` en `.env` (genera una larga y aleatoria, por ejemplo con `openssl rand -base64 32`):
+En MariaDB crea un usuario limitado al host Docker `10.10.10.2`. Usa como contraseña el valor de `DB_PASSWORD` en `.env`:
 
 ```sql
 CREATE USER 'linksight_app'@'10.10.10.2' IDENTIFIED BY 'MISMA_CLAVE_QUE_EN_ENV';
+GRANT SELECT, INSERT, UPDATE, DELETE ON linksight.* TO 'linksight_app'@'10.10.10.2';
+FLUSH PRIVILEGES;
 ```
-
-No le des permisos a mano: `bash database/scripts/migrate.sh` le asigna solo los que usa la API, tabla a tabla (lista `APP_GRANTS` en ese script).
-
-Para cifrar la conexión con MariaDB (TLS), copia el certificado de la CA en `web/certs/ca.pem` y añade `DB_SSL_CA=/etc/linksight/certs/ca.pem` a `.env`. Pasos completos en [docs/hardening/mariadb.md](../docs/hardening/mariadb.md).
 
 MariaDB debe escuchar en la IP `192.168.111.49` y el firewall debe permitir el puerto `3306` desde `10.10.10.2`. Comprueba también que haya ruta entre esos dos hosts. No abras el puerto a toda la red. Con la red bridge normal de Docker, MariaDB suele ver como origen la IP del host Docker; si el firewall registra otra IP, crea el usuario para esa IP concreta en vez de usar `%`.
 

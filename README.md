@@ -31,7 +31,6 @@ El repositorio también incluye documentación sobre el alcance, la arquitectura
 | [Arquitectura de red](./docs/arquitectura/arquitectura.md) | Diseño de red y equipos del proyecto. |
 | [Modelo de amenazas](./docs/amenazas.md) | Riesgos considerados en el proyecto. |
 | [Hardening](./docs/hardening/hardening.md) | Medidas de configuración segura. |
-| [Securización de MariaDB](./docs/hardening/mariadb.md) | Permisos mínimos, firewall, TLS, auditoría y backups seguros de la base de datos. |
 | [Instalación del bastión](./docs/bastion/instalacion_bastion.md) | Preparación del bastión. |
 | [Arquitectura del software](./docs/arquitectura/ArquitecturaSW.md) | Documentación de la arquitectura del software. |
 | [Despliegue de la aplicación](./web/README.md) | Documentación técnica del despliegue y la configuración de la aplicación. |

@@ -1,7 +1,7 @@
 # LinkSight · Endurecimiento de MariaDB
 # Copiar en el CT de MariaDB a /etc/mysql/mariadb.conf.d/60-linksight-seguridad.cnf
 # y reiniciar:  systemctl restart mariadb
-# Pasos, comprobaciones y vuelta atrás en docs/hardening/mariadb.md
+# Vuelta atrás: borrar el fichero y reiniciar MariaDB.
 #
 # Todas las opciones llevan el prefijo "loose-": si alguna no existe en la versión
 # instalada, MariaDB arranca igualmente y solo deja un aviso en el log.
@@ -35,7 +35,7 @@ loose-server_audit_file_path     = /var/log/mysql/server_audit.log
 loose-server_audit_file_rotate_size = 10485760
 loose-server_audit_file_rotations   = 10
 
-# --- Opcionales: actívalos siguiendo docs/hardening/mariadb.md ----------------
+# --- Opcionales: quita el # solo después de comprobar lo que indica cada uno ---
 # Solo si TODOS los usuarios usan IP y no nombre de host (paso 3 de la guía):
 #skip_name_resolve        = ON
 #

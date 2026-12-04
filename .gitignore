@@ -24,6 +24,5 @@ reports/*.pdf
 # Certificados y claves (TLS de MariaDB, backups)
 *.pem
 *.key
-!web/certs/README.md
 *.sql.gz
 .my.cnf
