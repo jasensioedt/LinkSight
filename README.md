@@ -39,6 +39,9 @@ El repositorio también incluye documentación sobre el alcance, la arquitectura
 | [Logs automáticos de Proxmox a Discord](./docs/logs/logs_automaticos.md) | Notificaciones automáticas de los logs de backup mediante webhooks de Discord. |
 | [Monitorización con Grafana y Prometheus](./docs/grafana/monitorizacion.md) | Monitorización de los recursos de Proxmox y estadísticas del firewall iptables (paquetes bloqueados, DNAT y tráfico). |
 | [Servidor DHCP con Kea](./docs/dhcp/kea-dhcp.md) | Asignación de IPs de la red interna `10.10.10.0/24` con reservas por MAC para cada máquina. |
+| [DNS interno con BIND9](./docs/dns/bind9_dns.md) | Servidor DNS de la red interna con las zonas directa e inversa de `linksight.site`. |
+| [Dominio y Cloudflare Tunnel](./docs/cloudflare/tunel_cloudflare.md) | Compra del dominio `linksight.site` en Hostinger y publicación de la web con HTTPS mediante un túnel de Cloudflare. |
+| [Escáner de vulnerabilidades](./docs/Escaner/integracion_escaner.md) | Contenedor del escáner con Nuclei y generación de informes con Gemini. |
 
 ## 🧰 Tecnologías
 
@@ -63,8 +66,11 @@ LinkSight/
 │   ├── arquitectura/           # Arquitectura de red y del software
 │   ├── backups/                # Copias de seguridad con Rclone
 │   ├── bastion/                # Instalación del bastión
+│   ├── cloudflare/             # Dominio y túnel de Cloudflare
 │   ├── dhcp/                   # Servidor DHCP con Kea
 │   ├── diseno/                 # Material de diseño
+│   ├── dns/                    # DNS interno con BIND9
+│   ├── Escaner/                # Escáner de vulnerabilidades
 │   ├── grafana/                # Monitorización con Grafana y Prometheus
 │   ├── hardening/              # Configuración segura
 │   ├── logs/                   # Logs automáticos a Discord
