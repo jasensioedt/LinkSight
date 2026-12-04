@@ -16,8 +16,16 @@
 #   WEB_SRC         origen rsync de la web, vacío = no copiar (def. root@10.10.10.2:/var/www/html/)
 #   RCLONE_REMOTE   destino rclone, vacío = no subir          (def. mega:CopiasDatos)
 #                   Recomendado: un remoto crypt de rclone, p. ej. megacifrado:
+#   LOG_FILE        log que vigila el aviso de Discord        (def. /var/log/backups.log)
+#                   Al lanzarlo a mano desde una terminal, la salida se ve y además se añade
+#                   a LOG_FILE. Desde cron (salida ya redirigida) no se toca, para no duplicar.
 set -euo pipefail
 umask 077
+
+LOG_FILE=${LOG_FILE-/var/log/backups.log}
+if [ -t 1 ] && [ -n "$LOG_FILE" ]; then
+  exec > >(tee -a "$LOG_FILE") 2>&1
+fi
 
 : "${BACKUP_CNF:=/root/.my.cnf}"
 : "${BACKUP_DIR:=/root/backup_linksight}"
