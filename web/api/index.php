@@ -55,12 +55,23 @@ function db(): PDO {
     $user = getenv('DB_USER') ?: 'linksight_app';
     $pass = getenv('DB_PASSWORD') ?: '';
     if ($pass === '') fail('Falta configurar DB_PASSWORD en el entorno.', 503);
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ];
+    // TLS hacia MariaDB (opcional): con DB_SSL_CA se cifra la conexión y se verifica el certificado del servidor.
+    $sslCa = getenv('DB_SSL_CA') ?: '';
+    if ($sslCa !== '') {
+        if (!is_readable($sslCa)) {
+            error_log('LinkSight database TLS: DB_SSL_CA no es legible: ' . $sslCa);
+            fail('No se pudo conectar con la base de datos. Revisa la configuración del servidor.', 503);
+        }
+        $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = strtolower((string)(getenv('DB_SSL_VERIFY') ?: 'true')) !== 'false';
+    }
     try {
-        $pdo = new PDO("mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4", $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        $pdo = new PDO("mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4", $user, $pass, $options);
         return $pdo;
     } catch (PDOException $e) {
         error_log('LinkSight database connection failed: ' . $e->getMessage());
@@ -182,6 +193,8 @@ function validateModules(mixed $modules): array {
 // Tipos y módulos que procesa el escáner (Nuclei). 'estatico' y 'Dependencias' no tienen motor.
 const SCAN_TYPES = ['dinamico','completo'];
 const SCAN_PROFILES = ['express','normal','profundo'];
+// Nombre que envía el formulario => id_modulo que usa el escáner (5 = Dependencias, no se usa).
+const SCAN_MODULE_IDS = ['Inyección SQL'=>1,'XSS (Cross-Site Scripting)'=>2,'Path traversal'=>3,'Open redirect'=>4,'Cabeceras de seguridad HTTP'=>6];
 const SCAN_MODULES = ['Inyección SQL','XSS (Cross-Site Scripting)','Path traversal','Open redirect','Cabeceras de seguridad HTTP'];
 
 function requireValidSession(PDO $pdo): int {
@@ -206,11 +219,15 @@ function scanModuleIds(PDO $pdo, mixed $names, string $profile): array {
     $names = array_values(array_unique($names));
     if (!$names) fail('Selecciona al menos un módulo de seguridad.');
     if ($profile === 'express' && $names === ['Cabeceras de seguridad HTTP']) fail('El perfil Express no revisa cabeceras: añade otro módulo o elige otro perfil.');
-    $marks = implode(',', array_fill(0, count($names), '?'));
-    $q = $pdo->prepare("SELECT id_modulo FROM modulos WHERE nombre IN ($marks)");
-    $q->execute($names);
+    $wanted = array_map(static fn($name) => SCAN_MODULE_IDS[$name], $names);
+    $marks = implode(',', array_fill(0, count($wanted), '?'));
+    $q = $pdo->prepare("SELECT id_modulo FROM modulos WHERE id_modulo IN ($marks)");
+    $q->execute($wanted);
     $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-    if (count($ids) !== count($names)) fail('Faltan módulos en la base de datos.', 503);
+    if (count($ids) !== count($wanted)) {
+        error_log('LinkSight: faltan módulos en la tabla modulos. Pedidos: ' . implode(',', $wanted) . ' encontrados: ' . implode(',', $ids));
+        fail('Faltan módulos en la base de datos (tabla modulos, ids ' . implode(',', array_diff($wanted, $ids)) . ').', 503);
+    }
     return $ids;
 }
 
@@ -479,7 +496,7 @@ if ($action === 'dashboard' && $method === 'GET') {
 }
 
 if ($action === 'history' && $method === 'GET') {
-    $sql = "SELECT a.id_analisis,a.codigo,o.url objetivo,a.tipo,a.estado,a.creado_en fecha,COUNT(h.id_hallazgo) hallazgos,CASE MIN(FIELD(h.severidad,'critica','alta','media','baja')) WHEN 1 THEN 'critica' WHEN 2 THEN 'alta' WHEN 3 THEN 'media' WHEN 4 THEN 'baja' ELSE NULL END severidad_max FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo LEFT JOIN hallazgos h ON h.id_analisis=a.id_analisis WHERE a.id_usuario=? GROUP BY a.id_analisis,a.codigo,o.url,a.tipo,a.estado,a.creado_en ORDER BY a.creado_en DESC";
+    $sql = "SELECT a.id_analisis,a.codigo,o.url objetivo,a.tipo,a.perfil,a.estado,a.creado_en fecha,COUNT(h.id_hallazgo) hallazgos,CASE MIN(FIELD(h.severidad,'critica','alta','media','baja')) WHEN 1 THEN 'critica' WHEN 2 THEN 'alta' WHEN 3 THEN 'media' WHEN 4 THEN 'baja' ELSE NULL END severidad_max FROM analisis a JOIN autorizaciones au ON au.id_autorizacion=a.id_autorizacion JOIN objetivos o ON o.id_objetivo=au.id_objetivo LEFT JOIN hallazgos h ON h.id_analisis=a.id_analisis WHERE a.id_usuario=? GROUP BY a.id_analisis,a.codigo,o.url,a.tipo,a.perfil,a.estado,a.creado_en ORDER BY a.creado_en DESC";
     $stmt=$pdo->prepare($sql);$stmt->execute([$userId]);respond(['ok'=>true,'items'=>$stmt->fetchAll()]);
 }
 
@@ -497,8 +514,8 @@ if ($action === 'analysis' && $method === 'POST') {
     try {
         $authId=scanAuthorization($pdo,$userId,$url);
         $code='A'.str_pad(substr((string)hrtime(true),-9),9,'0',STR_PAD_LEFT);
-        $stmt=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,perfil,validar_con_ia,formato_informe) VALUES (?,?,?,?,'pendiente',?,?,?)");
-        $stmt->execute([$code,$userId,$authId,$type,$profile,!empty($data['ai'])?1:0,'md_pdf']);$analysisId=(int)$pdo->lastInsertId();
+        $stmt=$pdo->prepare("INSERT INTO analisis (codigo,id_usuario,id_autorizacion,tipo,estado,perfil,validar_con_ia) VALUES (?,?,?,?,'pendiente',?,?)");
+        $stmt->execute([$code,$userId,$authId,$type,$profile,!empty($data['ai'])?1:0]);$analysisId=(int)$pdo->lastInsertId();
         $insert=$pdo->prepare('INSERT INTO analisis_modulos (id_analisis,id_modulo) VALUES (?,?)');
         foreach($moduleIds as $moduleId)$insert->execute([$analysisId,$moduleId]);
         audit($pdo,$userId,'lanzar_analisis',$analysisId);$pdo->commit();

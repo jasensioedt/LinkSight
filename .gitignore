@@ -20,3 +20,9 @@ reports/*.pdf
 
 # PyCharm
 .idea/
+
+# Certificados y claves (TLS de MariaDB, backups)
+*.pem
+*.key
+*.sql.gz
+.my.cnf
